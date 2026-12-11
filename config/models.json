@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0.0",
+  "platform": "libtv",
+  "cli": "libtv",
+  "overrideOrder": [
+    "config/models.json#defaults",
+    "presets/<genre>.json#models",
+    "storyboard.json#models",
+    "user-session-override"
+  ],
+  "defaults": {
+    "image": "lib-image-2.6-pro",
+    "video": "magi-2",
+    "tts": "seed-audio-1.5",
+    "music": "mureka-v8"
+  },
+  "imageModels": {
+    "lib-image-2.6-pro": {
+      "libtvModel": "Lib Image 2.6 Pro",
+      "nodeType": "image",
+      "capabilities": {
+        "supportedModes": ["text2image", "image2image"],
+        "refRequiresModeType": "image2image",
+        "maxRefImages": 8,
+        "supportedRatios": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+        "supportedResolutions": ["1K", "2K", "4K"],
+        "defaultResolution": "2K",
+        "defaultQuality": "high",
+        "defaultCount": 1
+      }
+    }
+  },
+  "videoModels": {
+    "magi-2": {
+      "libtvModel": "MAGI-2",
+      "nodeType": "video",
+      "capabilities": {
+        "modeType": "mixed2video",
+        "durationMode": "continuous",
+        "minSec": 4,
+        "maxSec": 30,
+        "recommendedPackSec": [12, 25],
+        "supportsMultiShotPack": true,
+        "supportsAudioRef": true,
+        "maxAudioRefs": 5,
+        "supportsTailFrame": true,
+        "supportsNativeAudio": true,
+        "maxRefImages": 10,
+        "supportedRatios": ["16:9", "9:16", "1:1"],
+        "defaultResolution": "1080p",
+        "supportedResolutions": ["720p", "1080p"]
+      }
+    },
+    "single-shot-discrete-template": {
+      "isTemplate": true,
+      "notes": "Standard template for single-shot discrete-duration LibTV video models (e.g., Kling / Hailuo / Wan / Seedance). Duplicate this entry with the exact LibTV model display name to register a new discrete video model.",
+      "libtvModel": "<LibTV-Discrete-Video-Model-Name>",
+      "nodeType": "video",
+      "capabilities": {
+        "modeType": "image2video",
+        "durationMode": "discrete",
+        "supportedDurations": [5, 10],
+        "supportsMultiShotPack": false,
+        "supportsAudioRef": false,
+        "maxAudioRefs": 0,
+        "supportsTailFrame": true,
+        "supportsNativeAudio": false,
+        "maxRefImages": 2,
+        "supportedRatios": ["16:9", "9:16", "1:1"],
+        "defaultResolution": "1080p",
+        "supportedResolutions": ["720p", "1080p"]
+      }
+    }
+  },
+  "ttsModels": {
+    "seed-audio-1.5": {
+      "libtvModel": "Seed Audio 1.5",
+      "nodeType": "audio",
+      "capabilities": {
+        "scene": "Text-to-Speech",
+        "supportedModes": ["text2audio", "audio2audio"],
+        "supportsVoiceCloning": true,
+        "voiceCloneModeType": "audio2audio",
+        "maxRefAudios": 6,
+        "supportsExpression": true,
+        "expressions": ["平静", "自然", "丰富"],
+        "defaultExpression": "自然",
+        "supportedLanguages": ["zh", "en", "ja", "ko"],
+        "defaultLanguage": "zh",
+        "outputFormat": "wav",
+        "requiresAuditionBeforeBatch": true
+      }
+    }
+  },
+  "musicModels": {
+    "mureka-v8": {
+      "libtvModel": "Mureka V8",
+      "nodeType": "audio",
+      "capabilities": {
+        "scene": "Music",
+        "supportsInstrumentalSwitch": true,
+        "instrumentalField": "instrumental",
+        "defaultInstrumental": 1,
+        "supportsVocals": true,
+        "outputFormat": "mp3"
+      }
+    }
+  }
+}
