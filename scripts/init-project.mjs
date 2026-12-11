@@ -183,16 +183,20 @@ function main() {
 
 Usage:
   node init-project.mjs <slug> --title "<Title>" [--genre <genre>]
-    [--ratio 16:9|9:16|1:1] [--duration 90]
+    [--series <external-path-or-name>] [--ratio 16:9|9:16|1:1] [--duration 90]
     [--drive-mode dialogue-first|music-first|visual-first]
     [--out <dir>] [--force]
+
+Note:
+  --series accepts an external directory/file path containing series-bible.json,
+  or a short name resolved under the LIBTV_SERIES_DIR environment variable.
 `)
     if (!opts.help) process.exit(1)
     return
   }
 
   const preset = resolvePreset(SKILL_DIR, opts.genre)
-  const seriesObj = opts.series ? resolveSeries(SKILL_DIR, opts.series) : null
+  const seriesObj = opts.series ? resolveSeries(opts.series) : null
   const seriesBible = seriesObj?.bible || null
   const aspectRatio = opts.ratio || seriesBible?.aspectRatio || preset?.aspectRatio || '16:9'
   const audioDriveMode = opts.driveMode || seriesBible?.audioDriveMode || preset?.audioDriveMode || 'dialogue-first'

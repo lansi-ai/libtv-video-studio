@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const LIB_DIR = dirname(fileURLToPath(import.meta.url))
@@ -50,19 +50,54 @@ export function resolvePreset(skillDir, genre) {
   return loadJson(presetPath)
 }
 
-export function resolveSeries(skillDir, seriesName) {
-  if (!seriesName) return null
-  const seriesDir = resolve(skillDir, 'series', seriesName)
-  const biblePath = resolve(seriesDir, 'series-bible.json')
-  if (!existsSync(biblePath)) {
-    throw new Error(`Series "${seriesName}" not found: expected ${biblePath}`)
+export function resolveSeries(seriesArg) {
+  if (!seriesArg) return null
+
+  // 1. Direct file or directory path (absolute or relative to cwd)
+  const directPath = resolve(process.cwd(), seriesArg)
+  if (existsSync(directPath)) {
+    const stat = statSync(directPath)
+    if (stat.isFile()) {
+      const seriesDir = dirname(directPath)
+      return {
+        name: basename(seriesDir),
+        dir: seriesDir,
+        biblePath: directPath,
+        bible: loadJson(directPath),
+      }
+    }
+    if (stat.isDirectory()) {
+      const biblePath = resolve(directPath, 'series-bible.json')
+      if (!existsSync(biblePath)) {
+        throw new Error(`Series directory exists but is missing series-bible.json: ${biblePath}`)
+      }
+      return {
+        name: basename(directPath),
+        dir: directPath,
+        biblePath,
+        bible: loadJson(biblePath),
+      }
+    }
   }
-  return {
-    name: seriesName,
-    dir: seriesDir,
-    biblePath,
-    bible: loadJson(biblePath),
+
+  // 2. Short name resolved under process.env.LIBTV_SERIES_DIR
+  const envRoot = process.env.LIBTV_SERIES_DIR
+  if (envRoot) {
+    const seriesDir = resolve(envRoot, seriesArg)
+    const biblePath = resolve(seriesDir, 'series-bible.json')
+    if (existsSync(biblePath)) {
+      return {
+        name: seriesArg,
+        dir: seriesDir,
+        biblePath,
+        bible: loadJson(biblePath),
+      }
+    }
   }
+
+  throw new Error(
+    `Series "${seriesArg}" not found. Pass an external directory/file path (e.g. --series /path/to/my-series) or set LIBTV_SERIES_DIR pointing to your external series root.`
+  )
 }
 
 const CATEGORY_MAP = {
