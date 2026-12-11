@@ -19,6 +19,7 @@
 | `projectSlug` | `string` | Yes | URL-safe project folder identifier (e.g., `summer-rain-mv`). |
 | `title` | `string` | Yes | Human-readable project title. |
 | `genre` | `string` | Yes | Matches `workflows/<genre>.md` and `presets/<genre>.json` (e.g., `kids-science`, `music-video`, `short-drama`). |
+| `language` | `"zh" \| "en" \| "ja" \| "ko"` | No | Primary narration/lyric language (default `"zh"`). Used for `Seed Audio 1.5` TTS language selection and default subtitle line-wrap width (`en` defaults to wider char limits). |
 | `aspectRatio` | `"16:9" \| "9:16" \| "1:1"` | Yes | Output canvas aspect ratio; must be supported by the resolved image & video models in `config/models.json`. |
 | `fps` | `number` | No | Output frame rate (default `25`). |
 | `targetDurationSec` | `number` | Yes | Target total runtime in seconds. |

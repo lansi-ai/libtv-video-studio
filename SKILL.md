@@ -11,43 +11,47 @@ description: >-
 
 Three-layer separation: **Base Engine** (`config/`, `references/`, `scripts/`) + **Genre Layer** (`workflows/<genre>.md`, `presets/<genre>.json`) + **External Series IP Layer** (`--series <external-path>` or `LIBTV_SERIES_DIR`, never stored inside this skill repo).
 
-## Stage 0: Pre-Flight & Genre Routing
+## Stage 0: Flexible Entry, Genre Routing & Pre-Flight
 
-1. **Match genre**:
-   - **Hits built-in genre** (`kids-science`, `music-video`, `short-drama`, or an already-created custom genre): load `workflows/<genre>.md` + `presets/<genre>.json`.
-   - **New / unmatched genre or user asks to create a new format**: ask whether the user wants a **one-off project (`generic`)** or to **co-create a reusable genre via [workflows/_genre-creator.md](./workflows/_genre-creator.md)** (using `<skillDir>/scripts/init-genre.mjs`).
-2. **Load layered config** (precedence: `config/models.json#defaults` < `presets/<genre>.json#models` < `storyboard.json#models` < user override):
-   - Read [config/models.json](./config/models.json) for model capabilities (`durationMode`, `supportsMultiShotPack`, `supportsAudioRef`, `supportsTailFrame`, `supportedRatios`, `extraParams`).
-3. **Confirm only unspecified parameters**: aspect ratio (`16:9` / `9:16` / `1:1`), target duration, `audioDriveMode`, external `--series` path/name (see [references/series-bible-schema.md](./references/series-bible-schema.md)), and model overrides.
-4. **Initialize project**: run `<skillDir>/scripts/init-project.mjs <slug> --title "<Title>" --genre <genre> [--series <external-path-or-name>] [--ratio ...] [--duration ...]`.
+1. **Flexible Entry (Halfway Jump-In)**: Support starting from a raw idea **or** jumping directly into the matching phase when the user already supplies a finished script, MP3/WAV song/VO, or pre-generated clips.
+2. **Match genre**:
+   - **Built-in / existing genre** (`kids-science`, `music-video`, `short-drama`, or custom): load `workflows/<genre>.md` + `presets/<genre>.json` + [config/models.json](./config/models.json) (precedence: `defaults` < `preset` < `storyboard` < user override).
+   - **Unmatched genre / new format**: ask whether the user wants a **one-off project (`generic`)** or to **co-create a reusable genre via [workflows/_genre-creator.md](./workflows/_genre-creator.md)** (`scripts/init-genre.mjs`).
+3. **1-Turn Pre-Flight Checklist** (ask **only** unspecified items in a single concise message):
+   - **Visual style (`visualStyle`)**: If no `--series` and no user-specified style, list `preset.styleSuggestions[]` for quick selection or custom input (if `--series` is set, inherit silently without re-asking).
+   - **Cast & voice tone** (only when no `--series`): 1-line check on whether on-screen characters are needed, count, and vocal vibe.
+   - **Language, subtitles & BGM**: `language` (`zh`/`en`/`ja`/`ko`), hard subtitles (`on`/`off`), BGM mood/style (or user-supplied audio).
+   - **Format & overrides**: aspect ratio (`16:9`/`9:16`/`1:1`), target duration, external `--series` path/name ([series-bible-schema.md](./references/series-bible-schema.md)), and model overrides.
+4. **Initialize workspace**: run `<skillDir>/scripts/init-project.mjs <slug> --title "<Title>" --genre <genre> [--series ...] [--ratio ...] [--duration ...] [--style ...] [--lang ...] [--no-subtitles]`.
 
 ---
 
 ## Phase I: Planning, Verification & Storyboard (0 AI Credits)
 
-1. Execute genre planning and any mandatory verification in `workflows/<genre>.md` (e.g., [references/fact-check-rubric.md](./references/fact-check-rubric.md) for knowledge genres, beat-mapping for `music-video`, or cast/set sheets for `short-drama`).
+1. Execute genre planning and mandatory pre-gates in `workflows/<genre>.md` (e.g., [fact-check-rubric.md](./references/fact-check-rubric.md) for knowledge genres, song-first audition gate for `music-video`, or cast/location sheets for `short-drama`).
 2. Author `<projectDir>/storyboard.json` conforming to [references/storyboard-schema.md](./references/storyboard-schema.md) and the resolved video model's `supportsMultiShotPack` / `durationMode`.
 3. Run `<skillDir>/scripts/export-script-review.mjs --storyboard <projectDir>/storyboard.json` to persist `plan.md` and `script-review.md`.
 
-> **🚦 HUMAN GATE 1 (Mandatory)**: Present links to `plan.md` & `script-review.md` plus the formatted review table in chat. **Do NOT invoke LibTV generation commands until the user approves.**
+> **🚦 HUMAN GATE 1 (Mandatory)**: Present links to `plan.md` & `script-review.md` plus the formatted review table. **Do NOT invoke LibTV generation commands until approved.**
 
 ---
 
 ## Phase II: Visual & Vocal Anchors (Minimal Credits)
 
-1. **Reuse or generate anchors**: If `--series` was used, run `<skillDir>/scripts/libtv-runner.mjs upload-anchors --storyboard <projectDir>/storyboard.json` (hash-deduped). Otherwise generate new `characters[]` and `locations[]` sheets using the resolved `image` model and inspect every image via `read_file`.
+1. **Reuse or generate anchors**: With `--series`, run `<skillDir>/scripts/libtv-runner.mjs upload-anchors --storyboard <projectDir>/storyboard.json` (hash-deduped). Otherwise generate `characters[]` and `locations[]` sheets via the resolved `image` model and inspect every image with `read_file`.
 2. **Voice anchor audition** (when using TTS): Generate or upload 1 reference voice per speaking character (`requiresAuditionBeforeBatch: true`) and **audition via `read_file`** before batch synthesis.
 
 > **🚦 HUMAN GATE 2 (Mandatory for new anchors)**: Present newly generated character/location sheets for user approval before batch video production.
 
 ---
 
-## Phase III: Audio-Driven Production, QA & Final Assembly
+## Phase III: Audio-Driven Production, QA & Delivery
 
-1. **Audio & timing calibration**: Prepare per-shot VO or `masterMusicPath`, then run `<skillDir>/scripts/prepare-audio.mjs --storyboard <projectDir>/storyboard.json` to validate durations, compute `videoDurationSec`, and export each pack's `packAudioPath`.
+1. **Audio & timing calibration**: Prepare per-shot VO or `masterMusicPath`. In `dialogue-first` / `visual-first`, if BGM is enabled with no local file, generate instrumental BGM via `Mureka V8` (`scene=Music`, `instrumental=1`) matching the confirmed mood. Run `<skillDir>/scripts/prepare-audio.mjs --storyboard <projectDir>/storyboard.json` to calibrate `videoDurationSec` and export `packAudioPath`.
 2. **Keyframes & LibTV video generation**: Run `<skillDir>/scripts/libtv-runner.mjs run-pack --all --storyboard <projectDir>/storyboard.json` (verify with `--dry-run` first; supports `--pack <id>`, `--force`, and `continuityFromPrevTail: true`).
-3. **Contact-sheet visual QA**: Run `<skillDir>/scripts/inspect-clips.py <projectDir>/clips --out <projectDir>/qa-sheets` and visually inspect all sheets via `read_file`. Re-generate only defective packs.
-4. **FFmpeg final assembly & delivery QA**: Run `<skillDir>/scripts/assemble-video.mjs --storyboard <projectDir>/storyboard.json --out <projectDir>/final.mp4`, then verify against [references/qa-checklist.md](./references/qa-checklist.md) (audition QA audio + inspect QA frames via `read_file`) before delivering.
+3. **Contact-sheet visual QA**: Run `<skillDir>/scripts/inspect-clips.py <projectDir>/clips --out <projectDir>/qa-sheets` and inspect all sheets via `read_file`. Re-generate only defective packs.
+4. **FFmpeg final assembly & QA**: Run `<skillDir>/scripts/assemble-video.mjs --storyboard <projectDir>/storyboard.json --out <projectDir>/final.mp4`, then verify against [references/qa-checklist.md](./references/qa-checklist.md) (audition QA audio + inspect QA frames via `read_file`).
+5. **IP Graduation Loop**: After delivering `final.mp4`, if no `--series` was used and new character/location/voice anchors were created, ask whether the user wants to export these approved masters into an external directory (`series-bible.json`) for 0-credit reuse in future episodes.
 
 ## Core References
 - Model registry: [config/models.json](./config/models.json)

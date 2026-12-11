@@ -15,6 +15,7 @@ import { getCanvasDimensions, resolvePreset, resolveSeries, SKILL_DIR } from './
 
 const VALID_RATIOS = ['16:9', '9:16', '1:1']
 const VALID_DRIVE_MODES = ['dialogue-first', 'music-first', 'visual-first']
+const VALID_LANGS = ['zh', 'en', 'ja', 'ko']
 
 function parseArgs(argv) {
   const opts = {
@@ -25,6 +26,9 @@ function parseArgs(argv) {
     ratio: null,
     duration: null,
     driveMode: null,
+    style: null,
+    lang: null,
+    noSubtitles: false,
     out: null,
     force: false,
     help: false,
@@ -42,6 +46,9 @@ function parseArgs(argv) {
     else if (a === '--ratio' || a === '-r') opts.ratio = next()
     else if (a === '--duration' || a === '-d') opts.duration = Number(next())
     else if (a === '--drive-mode' || a === '-m') opts.driveMode = next()
+    else if (a === '--style') opts.style = next()
+    else if (a === '--lang') opts.lang = next()
+    else if (a === '--no-subtitles') opts.noSubtitles = true
     else if (a === '--out' || a === '-o') opts.out = next()
     else if (a === '--force') opts.force = true
     else if (!a.startsWith('-') && !opts.slug) opts.slug = a
@@ -185,6 +192,7 @@ Usage:
   node init-project.mjs <slug> --title "<Title>" [--genre <genre>]
     [--series <external-path-or-name>] [--ratio 16:9|9:16|1:1] [--duration 90]
     [--drive-mode dialogue-first|music-first|visual-first]
+    [--style "<visualStyle>"] [--lang zh|en|ja|ko] [--no-subtitles]
     [--out <dir>] [--force]
 
 Note:
@@ -204,11 +212,16 @@ Note:
     ? opts.duration
     : (seriesBible?.targetDurationSec || preset?.targetDurationSec || 90)
 
+  const language = opts.lang || seriesBible?.language || preset?.language || 'zh'
+
   if (!VALID_RATIOS.includes(aspectRatio)) {
     throw new Error(`Invalid --ratio "${aspectRatio}". Allowed: ${VALID_RATIOS.join(', ')}`)
   }
   if (!VALID_DRIVE_MODES.includes(audioDriveMode)) {
     throw new Error(`Invalid --drive-mode "${audioDriveMode}". Allowed: ${VALID_DRIVE_MODES.join(', ')}`)
+  }
+  if (!VALID_LANGS.includes(language)) {
+    throw new Error(`Invalid --lang "${language}". Allowed: ${VALID_LANGS.join(', ')}`)
   }
 
   const projectDir = opts.out ? resolve(opts.out) : resolve(process.cwd(), opts.slug)
@@ -225,14 +238,27 @@ Note:
 
   const dims = getCanvasDimensions(aspectRatio)
   const defaultSubMode = audioDriveMode === 'music-first' ? 'lyrics' : 'dialogue'
-  const subtitles = {
-    enabled: preset?.subtitles?.enabled ?? true,
-    mode: preset?.subtitles?.mode || defaultSubMode,
-    fontName: preset?.subtitles?.fontName || 'Sans',
-    fontSize: preset?.subtitles?.fontSize || dims.defaultFontSize,
-    maxCharsPerLine: preset?.subtitles?.maxCharsPerLine || (aspectRatio === '9:16' ? 12 : 16),
-    marginV: preset?.subtitles?.marginV || dims.defaultMarginV,
-  }
+  const defaultMaxChars =
+    language === 'en'
+      ? (aspectRatio === '9:16' ? 28 : 38)
+      : (preset?.subtitles?.maxCharsPerLine || (aspectRatio === '9:16' ? 12 : 16))
+  const subtitles = opts.noSubtitles
+    ? {
+        enabled: false,
+        mode: 'none',
+        fontName: preset?.subtitles?.fontName || 'Sans',
+        fontSize: preset?.subtitles?.fontSize || dims.defaultFontSize,
+        maxCharsPerLine: defaultMaxChars,
+        marginV: preset?.subtitles?.marginV || dims.defaultMarginV,
+      }
+    : {
+        enabled: preset?.subtitles?.enabled ?? true,
+        mode: preset?.subtitles?.mode || defaultSubMode,
+        fontName: preset?.subtitles?.fontName || 'Sans',
+        fontSize: preset?.subtitles?.fontSize || dims.defaultFontSize,
+        maxCharsPerLine: defaultMaxChars,
+        marginV: preset?.subtitles?.marginV || dims.defaultMarginV,
+      }
 
   const copySeriesAsset = (relAssetPath, targetSubdir) => {
     if (!seriesObj || !relAssetPath) return relAssetPath || null
@@ -304,6 +330,7 @@ Note:
     projectSlug: opts.slug,
     title: opts.title,
     genre: opts.genre,
+    language,
     ...(opts.series ? { series: opts.series } : {}),
     aspectRatio,
     fps: preset?.fps || 25,
@@ -311,6 +338,7 @@ Note:
     audioDriveMode,
     models: { ...(preset?.models || {}), ...(seriesBible?.models || {}) },
     visualStyle:
+      opts.style ||
       seriesBible?.visualStyle ||
       preset?.visualStyle ||
       'Cinematic high-consistency visual style, clean framing with subtitle safe zone, strictly zero unintended on-screen text or watermarks.',

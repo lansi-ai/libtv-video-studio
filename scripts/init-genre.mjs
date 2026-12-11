@@ -142,6 +142,11 @@ Usage:
       music: 'mureka-v8',
     },
     visualStyle: `为「${opts.name}」定制的高一致性视觉风格，${opts.ratio} 构图清晰并预留字幕安全区，严禁画面中出现无关乱码文字或水印`,
+    styleSuggestions: [
+      `「${opts.name}」默认推荐画风（替换为具体光影、材质与色彩描述）`,
+      '备选画风 2（例如写实电影 / 复古像素 / 2D 动画等）',
+      '备选画风 3（按目标受众偏好补充）',
+    ],
     audio,
     subtitles: {
       enabled: opts.subtitles !== 'none',

@@ -3,8 +3,9 @@
 Default configuration: `audioDriveMode: "music-first"`, `aspectRatio: "16:9"` (freely overridable to `9:16` for vertical platforms), `subtitles.mode: "lyrics"`, `endingEffect: "fade-out"`.
 
 ## 1. Song-First Lock (Before Visual Storyboarding)
-1. **Acquire master track (`audio.masterMusicPath`)**:
-   - Either import the user's finished MP3/WAV track into `<projectDir>/audio/master.mp3`, OR generate a full vocal song via LibTV `Mureka V8` (`scene=Music`, `instrumental=0` with structured lyrics) and audition via `read_file`.
+1. **Acquire & Audition Master Track (`audio.masterMusicPath`) — HARD GATE**:
+   - Either import the user's finished MP3/WAV track into `<projectDir>/audio/master.mp3`, OR generate a full vocal song via LibTV `Mureka V8` (`scene=Music`, `instrumental=0` with structured lyrics).
+   - **Mandatory Song Approval Gate**: When generating a new song with `Mureka V8` (no pre-existing user MP3/WAV), you **MUST** deliver the generated audio for user audition and wait until the user confirms they are satisfied with the melody, tempo, and vocals **before** slicing `musicStartSec`–`musicEndSec` storyboards — preventing wasted storyboard rework if the track is regenerated.
 2. **Map musical sections & emotional curve**:
    - Break the song into exact time-stamped sections: `Intro` -> `Verse 1` -> `Pre-Chorus` -> `Chorus` -> `Bridge` -> `Final Chorus` -> `Outro`.
    - Record BPM (`audio.bpm`) and exact `musicStartSec`–`musicEndSec` for every shot (if producing a chorus-only / mid-track MV, `assemble-video.mjs` automatically aligns master audio from the first shot's `musicStartSec`).
