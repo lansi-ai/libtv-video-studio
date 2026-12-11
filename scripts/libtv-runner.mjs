@@ -11,6 +11,7 @@
  * Global flags:
  *   --storyboard <path>  Path to project storyboard.json (required)
  *   --dry-run            Validate capabilities & print planned libtv commands without running
+ *   --keyframes-only     Generate/download opening keyframes only (skip video generation for review)
  *   --force              Re-upload / re-generate even if already cached in libtv-state.json
  *   --watermark <bool>   Download watermark assertion (default: false for VIP)
  *   --image-model <key>  Override image model key from config/models.json
@@ -37,6 +38,7 @@ function parseArgs(argv) {
     pack: null,
     all: false,
     dryRun: false,
+    keyframesOnly: false,
     force: false,
     watermark: 'false',
     cliOverrides: {},
@@ -53,6 +55,7 @@ function parseArgs(argv) {
     else if (a === '--pack' || a === '-p') opts.pack = next()
     else if (a === '--all') opts.all = true
     else if (a === '--dry-run') opts.dryRun = true
+    else if (a === '--keyframes-only') opts.keyframesOnly = true
     else if (a === '--force') opts.force = true
     else if (a === '--watermark') opts.watermark = next()
     else if (a === '--image-model') opts.cliOverrides.image = next()
@@ -143,7 +146,7 @@ function main() {
 
 Usage:
   node libtv-runner.mjs <init-canvas|upload-anchors|extract-tail|run-pack> --storyboard <storyboard.json>
-    [--pack <pack-id> | --all] [--dry-run] [--force] [--watermark false]
+    [--pack <pack-id> | --all] [--keyframes-only] [--dry-run] [--force] [--watermark false]
     [--image-model <key>] [--video-model <key>] [--tts-model <key>] [--music-model <key>]
 `)
     if (!opts.help) process.exit(1)
@@ -277,6 +280,12 @@ Usage:
       } else if (pack.continuityFromPrevTail && packIdx > 0) {
         const prevPack = sb.packs[packIdx - 1]
         const prevClipAbs = resolve(projectDir, prevPack.clipPath || `./clips/${prevPack.id}.mp4`)
+        if (opts.keyframesOnly && !existsSync(prevClipAbs)) {
+          warnings.push(
+            `Skipping ${pack.id}: continuityFromPrevTail=true and previous clip (${prevPack.id}) is not generated yet; tail frame will be extracted automatically after previous video completes.`
+          )
+          continue
+        }
         const ffmpeg = opts.dryRun ? 'ffmpeg' : resolveFfmpeg()
         if (!opts.dryRun) mkdirSync(dirname(kfAbs), { recursive: true })
         execOrPlan(ffmpeg, ['-y', '-sseof', '-0.1', '-i', prevClipAbs, '-update', '1', '-frames:v', '1', kfAbs], {
@@ -329,6 +338,10 @@ Usage:
           state.keyframes[pack.id] = { mode: imgMode, node: kfNode, file: kfAbs }
           saveState(statePath, state)
         }
+      }
+
+      if (opts.keyframesOnly) {
+        continue
       }
 
       // 2. Video generation
@@ -405,6 +418,7 @@ Usage:
       {
         command: opts.command,
         dryRun: opts.dryRun,
+        keyframesOnly: opts.keyframesOnly,
         storyboard: sbPath,
         aspectRatio: sb.aspectRatio || '16:9',
         audioDriveMode: sb.audioDriveMode || 'dialogue-first',
