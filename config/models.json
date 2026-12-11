@@ -18,6 +18,7 @@
     "lib-image-2.6-pro": {
       "libtvModel": "Lib Image 2.6 Pro",
       "nodeType": "image",
+      "extraParams": {},
       "capabilities": {
         "supportedModes": ["text2image", "image2image"],
         "refRequiresModeType": "image2image",
@@ -34,6 +35,7 @@
     "magi-2": {
       "libtvModel": "MAGI-2",
       "nodeType": "video",
+      "extraParams": {},
       "capabilities": {
         "modeType": "mixed2video",
         "durationMode": "continuous",
@@ -56,6 +58,7 @@
       "notes": "Standard template for single-shot discrete-duration LibTV video models (e.g., Kling / Hailuo / Wan / Seedance). Duplicate this entry with the exact LibTV model display name to register a new discrete video model.",
       "libtvModel": "<LibTV-Discrete-Video-Model-Name>",
       "nodeType": "video",
+      "extraParams": {},
       "capabilities": {
         "modeType": "image2video",
         "durationMode": "discrete",
@@ -76,6 +79,7 @@
     "seed-audio-1.5": {
       "libtvModel": "Seed Audio 1.5",
       "nodeType": "audio",
+      "extraParams": {},
       "capabilities": {
         "scene": "Text-to-Speech",
         "supportedModes": ["text2audio", "audio2audio"],
@@ -96,6 +100,7 @@
     "mureka-v8": {
       "libtvModel": "Mureka V8",
       "nodeType": "audio",
+      "extraParams": {},
       "capabilities": {
         "scene": "Music",
         "supportsInstrumentalSwitch": true,

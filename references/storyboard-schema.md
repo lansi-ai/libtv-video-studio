@@ -29,7 +29,7 @@
 | `locations` | `Location[]` | No | Optional scene/set anchors (`id`, `name`, `libtvNodeName`, `assetPath?`, `description`) for multi-shot environment continuity. |
 | `audio` | `AudioConfig` | Yes | Master audio configuration (see Section 3). |
 | `subtitles` | `SubtitleConfig` | Yes | `{ enabled: boolean, mode: "dialogue" \| "lyrics" \| "none", fontName?, fontSize?, maxCharsPerLine?, marginV? }`. |
-| `endingEffect` | `EndingEffect` | No | `{ type: "none" \| "fade-out" \| "iris-out", durationSec?, cx?, cy?, sfxPath? }`. Defaults to `{ "type": "none" }`. |
+| `endingEffect` | `EndingEffect` | No | `{ type: "none" \| "fade-out" \| "iris-out", durationSec?, cx?, cy?, sfxPath?, sfxOffsetFromTailSec? }`. Defaults to `{ "type": "none" }`. `sfxOffsetFromTailSec` (seconds) controls when the ending SFX triggers relative to the start of the ending tail. |
 | `packs` | `Pack[]` | Yes | Ordered list of video generation units (multi-shot packs for continuous models, or 1-shot packs for discrete models). |
 
 ---
@@ -90,7 +90,7 @@ Supports both **VO + BGM ducking** (`dialogue-first` / `visual-first`) and **Mas
 | `continuityFromPrevTail` | `boolean` | No | Shot-level tail-frame continuity flag (used when 1 shot = 1 pack). |
 | `keepOriginalAudio` | `boolean` | No | Keep/blend native audio from the generated video clip for this shot. |
 | `audioPath` | `string \| null` | No | Per-shot VO file (`./vo/shot-01.wav`) in `dialogue-first` / dialogue `visual-first` shots. |
-| `targetDurationSec` | `number \| null` | No | Explicit duration for silent/visual-first shots (used when no `audioPath` or `musicStartSec`/`musicEndSec`). |
+| `targetDurationSec` | `number \| null` | No | Explicit duration for silent/visual-first shots. In `visual-first` hybrid shots: if both `audioPath` and `targetDurationSec` are provided, slot duration is `max(targetDurationSec, padBeforeSec + audioDurationSec + padAfterSec)`; if no `audioPath`, slot duration equals `targetDurationSec`. |
 | `musicStartSec` / `musicEndSec` | `number \| null` | No | Exact timestamps in `audio.masterMusicPath` for `music-first` shots. |
 | `audioDurationSec` / `slotDurationSec` | `number \| null` | Auto | Measured spoken duration and padded slot duration. |
 | `inPackStartSec` / `inPackEndSec` | `number \| null` | Auto | Calibrated relative offsets inside the parent pack. |
