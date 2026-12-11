@@ -31,6 +31,9 @@ Three-layer separation: **Base Engine** (`config/`, `references/`, `scripts/`) +
 1. Execute genre planning and mandatory pre-gates in `workflows/<genre>.md` (e.g., [fact-check-rubric.md](./references/fact-check-rubric.md) for knowledge genres, song-first audition gate for `music-video`, or cast/location sheets for `short-drama`).
 2. Author `<projectDir>/storyboard.json` conforming to [references/storyboard-schema.md](./references/storyboard-schema.md) and the resolved video model's `supportsMultiShotPack` / `durationMode`.
 3. Run `<skillDir>/scripts/export-script-review.mjs --storyboard <projectDir>/storyboard.json` to persist `plan.md` and `script-review.md`.
+4. **Pre-Gate Self-Audit (Mandatory before Gate 1)**:
+   - **Machine Hard Audit**: Check `export-script-review.mjs` output (`audit.warnings`); fix every `WARN` and re-export until `PASS`.
+   - **Director Content Self-Review**: Switch to a tough reviewer mindset and verify: (a) the first 3–6s hook is sharp with zero filler; (b) every `visualBeat` is concrete and cinematic (replace generic stock metaphors); (c) CTA search terms, brand/repo names use exact searchable names with zero invented facts/stats. Fix any weakness before presenting to the user.
 
 > **🚦 HUMAN GATE 1 (Mandatory)**: Present links to `plan.md` & `script-review.md` plus the formatted review table. **Do NOT invoke LibTV generation commands until approved.**
 

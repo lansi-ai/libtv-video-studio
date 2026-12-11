@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /**
- * Universal Script Review & Consolidated Plan Exporter (Human Gate 1).
+ * Universal Script Review, Pre-Gate Hard Audit & Consolidated Plan Exporter (Human Gate 1).
  *
  * Adapts dynamically to dialogue-first, music-first, and visual-first projects.
- * Maps speakers from storyboard.json#characters[] and reads optional genre
- * reviewChecklist from presets/<genre>.json.
+ * Runs automated 5-rule storyboard pre-flight audit (`auditStoryboard`) before Gate 1.
  *
  * Usage:
  *   node export-script-review.mjs --storyboard <storyboard.json> [--out <script-review.md>]
@@ -34,8 +33,175 @@ function countChars(text) {
   return (text || '').replace(/[\s，。！？、：；“”‘’（）()!?.,—…~]/g, '').length
 }
 
+function countWords(text) {
+  return (text || '').trim().split(/\s+/).filter(Boolean).length
+}
+
 function cleanCell(text) {
   return String(text || '-').replace(/\|/g, '｜').replace(/\r?\n/g, ' ').trim() || '-'
+}
+
+function estimateShotSec(shot, driveMode, language, padBefore, padAfter) {
+  if (Number.isFinite(shot.slotDurationSec) && shot.slotDurationSec > 0) {
+    return shot.slotDurationSec
+  }
+  if (driveMode === 'music-first' && Number.isFinite(shot.musicStartSec) && Number.isFinite(shot.musicEndSec) && shot.musicEndSec > shot.musicStartSec) {
+    return shot.musicEndSec - shot.musicStartSec
+  }
+  if (shot.narration) {
+    const spoken = language === 'en' ? countWords(shot.narration) / 2.5 : countChars(shot.narration) / 3.3
+    const voEst = spoken + padBefore + padAfter
+    if (driveMode === 'visual-first' && Number.isFinite(shot.targetDurationSec) && shot.targetDurationSec > 0) {
+      return Math.max(shot.targetDurationSec, voEst)
+    }
+    return voEst
+  }
+  if (Number.isFinite(shot.targetDurationSec) && shot.targetDurationSec > 0) {
+    return shot.targetDurationSec
+  }
+  return 0
+}
+
+function estimatePackSec(pack, driveMode, language, padBefore, padAfter) {
+  if (Number.isFinite(pack.packDurationSec) && pack.packDurationSec > 0) {
+    return pack.packDurationSec
+  }
+  const sum = (pack.shots || []).reduce(
+    (acc, s) => acc + estimateShotSec(s, driveMode, language, padBefore, padAfter),
+    0
+  )
+  return Number(sum.toFixed(1))
+}
+
+function auditStoryboard(sb, resolvedModels) {
+  const warnings = []
+  const driveMode = sb.audioDriveMode || 'dialogue-first'
+  const language = sb.language || 'zh'
+  const padBefore = Number(sb.audio?.padBeforeSec ?? 0.15)
+  const padAfter = Number(sb.audio?.padAfterSec ?? 0.25)
+  const packs = Array.isArray(sb.packs) ? sb.packs : []
+  const allShots = packs.flatMap(p => p.shots || [])
+  const vidModel = resolvedModels.video
+  const vidCaps = vidModel.capabilities || {}
+
+  // 1) Total duration & word budget check
+  const estTotalSec = Number(
+    packs.reduce((acc, p) => acc + estimatePackSec(p, driveMode, language, padBefore, padAfter), 0).toFixed(1)
+  )
+  if (driveMode === 'dialogue-first' && Number.isFinite(sb.targetDurationSec) && sb.targetDurationSec > 0 && estTotalSec > 0) {
+    const hi = sb.targetDurationSec * 1.15
+    const lo = sb.targetDurationSec * 0.8
+    if (estTotalSec > hi) {
+      warnings.push(
+        `[时长超预算] dialogue-first 预估总时长 ~${estTotalSec}s 超出目标 ${sb.targetDurationSec}s 的 115%（上限 ${hi.toFixed(0)}s），建议精简台词。`
+      )
+    } else if (estTotalSec < lo) {
+      warnings.push(
+        `[时长偏短] dialogue-first 预估总时长 ~${estTotalSec}s 低于目标 ${sb.targetDurationSec}s 的 80%（下限 ${lo.toFixed(0)}s），建议补充台词或画面停顿。`
+      )
+    }
+  }
+
+  const charIds = new Set((sb.characters || []).map(c => c?.id).filter(Boolean))
+  const locIds = new Set((sb.locations || []).map(l => l?.id).filter(Boolean))
+  const antiTextRe = /(无文字|禁.*文字|不要.*文字|严禁.*文字|防乱码|无乱码|无水印|no\s+text|zero\s+.*text|no\s+watermark)/i
+  const noLipSyncRe = /(不对口型|无口型|不要对口型|不张嘴|no\s+lip[\s-]?sync)/i
+  const styleHasAntiText = antiTextRe.test(sb.visualStyle || '')
+
+  let anyAntiTextFound = styleHasAntiText
+  const musicIntervals = []
+
+  for (const pack of packs) {
+    const pShots = pack.shots || []
+    const estPackSec = estimatePackSec(pack, driveMode, language, padBefore, padAfter)
+
+    // 2) Video model capability pre-check
+    if (vidCaps.durationMode === 'continuous') {
+      const maxSec = Number(vidCaps.maxSec ?? 30)
+      if (estPackSec > maxSec) {
+        warnings.push(
+          `[模型时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过连续模型 "${vidModel.key}" 的 maxSec (${maxSec}s)，请拆分为更小的分镜包。`
+        )
+      }
+    } else if (vidCaps.durationMode === 'discrete') {
+      if (vidCaps.supportsMultiShotPack === false && pShots.length > 1) {
+        warnings.push(
+          `[模型不支持多镜打包] ${pack.id} 包含 ${pShots.length} 镜，但离散模型 "${vidModel.key}" 的 supportsMultiShotPack=false，请拆为单镜包。`
+        )
+      }
+      const supported = [...(vidCaps.supportedDurations || [])].sort((a, b) => a - b)
+      const maxDiscrete = supported.length > 0 ? supported[supported.length - 1] : null
+      if (maxDiscrete != null && estPackSec > maxDiscrete) {
+        warnings.push(
+          `[离散时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过模型 "${vidModel.key}" 最大档位 (${maxDiscrete}s)，请精简或拆包。`
+        )
+      }
+    }
+
+    // 3) Anti-text & anti-accidental-lip-sync check
+    const combinedPrompt = `${pack.imagePrompt || ''} ${pack.videoPrompt || ''}`
+    if (antiTextRe.test(combinedPrompt)) anyAntiTextFound = true
+
+    const hasSpokenLine = pShots.some(s => Boolean((s.narration || '').trim()))
+    const isVoiceoverOnlyPack = charIds.size === 0 || !Array.isArray(pack.useCharacters) || pack.useCharacters.length === 0
+    if (hasSpokenLine && isVoiceoverOnlyPack && vidCaps.supportsAudioRef === true) {
+      if (!noLipSyncRe.test(pack.videoPrompt || '')) {
+        warnings.push(
+          `[防误对口型] ${pack.id} 为纯旁白包（无出镜角色锚点）且视频模型 "${vidModel.key}" 支持音频参考（supportsAudioRef=true），但 videoPrompt 未注明「不对口型 / no lip-sync」，可能导致画面人物误张嘴。`
+        )
+      }
+    }
+
+    // 4) Asset reference integrity check
+    for (const cid of pack.useCharacters || []) {
+      if (!charIds.has(cid)) {
+        warnings.push(`[角色引用缺失] ${pack.id}.useCharacters 引用了未在顶层 characters[] 定义的 ID "${cid}"。`)
+      }
+    }
+    for (const lid of pack.useLocations || []) {
+      if (!locIds.has(lid)) {
+        warnings.push(`[场景引用缺失] ${pack.id}.useLocations 引用了未在顶层 locations[] 定义的 ID "${lid}"。`)
+      }
+    }
+
+    // 5) Mode-specific timecode checks
+    for (const s of pShots) {
+      if (driveMode === 'music-first') {
+        if (!Number.isFinite(s.musicStartSec) || !Number.isFinite(s.musicEndSec) || s.musicStartSec < 0 || s.musicEndSec <= s.musicStartSec) {
+          warnings.push(`[音乐时间码缺失] music-first 模式下 ${s.id} 缺少合法的 musicStartSec/musicEndSec。`)
+        } else {
+          musicIntervals.push({ id: s.id, start: s.musicStartSec, end: s.musicEndSec })
+        }
+      } else if (driveMode === 'visual-first') {
+        if (!s.audioPath && (!Number.isFinite(s.targetDurationSec) || s.targetDurationSec <= 0)) {
+          warnings.push(`[空镜缺时长] visual-first 模式下无 audioPath 的镜头 ${s.id} 缺少正数 targetDurationSec。`)
+        }
+      }
+    }
+  }
+
+  if (!anyAntiTextFound) {
+    warnings.push('[防乱码缺失] visualStyle 与各包 prompt 中均未声明防文字/防乱码约束（如「严禁画面中出现任何文字、字母或水印」）。')
+  }
+
+  if (driveMode === 'music-first' && musicIntervals.length > 1) {
+    musicIntervals.sort((a, b) => a.start - b.start)
+    for (let i = 1; i < musicIntervals.length; i++) {
+      const prev = musicIntervals[i - 1]
+      const curr = musicIntervals[i]
+      if (curr.start < prev.end - 0.01) {
+        warnings.push(
+          `[音乐区间重叠] ${prev.id} (${prev.start}–${prev.end}s) 与 ${curr.id} (${curr.start}–${curr.end}s) 时间码重叠。`
+        )
+      }
+    }
+  }
+
+  return {
+    status: warnings.length === 0 ? 'PASS' : 'WARN',
+    estTotalSec,
+    warnings,
+  }
 }
 
 function formatTimingCell(shot, driveMode) {
@@ -57,7 +223,7 @@ function formatTimingCell(shot, driveMode) {
 function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (opts.help || !opts.storyboard) {
-    console.log(`export-script-review.mjs — Export formatted script-review.md & consolidated plan.md
+    console.log(`export-script-review.mjs — Export formatted script-review.md, Pre-Gate Audit & plan.md
 
 Usage:
   node export-script-review.mjs --storyboard <storyboard.json> [--out <script-review.md>]
@@ -75,6 +241,11 @@ Usage:
   const preset = resolvePreset(SKILL_DIR, sb.genre)
   const resolvedModels = resolveModels(SKILL_DIR, sb)
   const driveMode = sb.audioDriveMode || 'dialogue-first'
+  const language = sb.language || 'zh'
+  const padBefore = Number(sb.audio?.padBeforeSec ?? 0.15)
+  const padAfter = Number(sb.audio?.padAfterSec ?? 0.25)
+
+  const audit = auditStoryboard(sb, resolvedModels)
 
   const speakerMap = new Map()
   for (const ch of sb.characters || []) {
@@ -89,7 +260,7 @@ Usage:
   lines.push(`# 分镜与台词审核表：${sb.title || sb.projectSlug || 'Untitled'}`)
   lines.push('')
   lines.push(
-    `- **题材**：\`${sb.genre || 'generic'}\` · **画幅**：\`${sb.aspectRatio || '16:9'}\` · **音频驱动**：\`${driveMode}\` · **目标时长**：${sb.targetDurationSec || '-'}s`
+    `- **题材**：\`${sb.genre || 'generic'}\` · **画幅**：\`${sb.aspectRatio || '16:9'}\` · **音频驱动**：\`${driveMode}\` · **目标时长**：${sb.targetDurationSec || '-'}s（预估 ~${audit.estTotalSec}s）`
   )
   lines.push(
     `- **分镜包**：${packs.length} 个 · **总镜头**：${allShots.length} 镜 · **文本总字数**：${totalChars} 字`
@@ -102,13 +273,17 @@ Usage:
   let shotNum = 1
   for (const pack of packs) {
     const pShots = pack.shots || []
-    const pDurLabel = Number.isFinite(pack.packDurationSec)
-      ? `实测 ${pack.packDurationSec}s`
-      : Number.isFinite(pack.videoDurationSec)
-        ? `目标 ${pack.videoDurationSec}s`
-        : `${pShots.length} 镜`
+    let pDurLabel = ''
+    if (Number.isFinite(pack.packDurationSec) && pack.packDurationSec > 0) {
+      pDurLabel = ` · 实测 ${pack.packDurationSec}s`
+    } else if (Number.isFinite(pack.videoDurationSec) && pack.videoDurationSec > 0) {
+      pDurLabel = ` · 目标 ${pack.videoDurationSec}s`
+    } else {
+      const est = estimatePackSec(pack, driveMode, language, padBefore, padAfter)
+      if (est > 0) pDurLabel = ` · 预估 ~${est}s`
+    }
     const continuityTag = pack.continuityFromPrevTail ? ' · 承接上包尾帧' : ''
-    lines.push(`## ${pack.id} · ${pack.title || 'Untitled Pack'}（${pShots.length} 镜 · ${pDurLabel}${continuityTag}）`)
+    lines.push(`## ${pack.id} · ${pack.title || 'Untitled Pack'}（${pShots.length} 镜${pDurLabel}${continuityTag}）`)
     lines.push('')
     lines.push('| 镜号 | 幕次 | 角色 | 台词 / 歌词 | 时长 / 字数 | 语气 / SFX | 画面简述 |')
     lines.push('|---:|---|---|---|---|---|---|')
@@ -125,6 +300,17 @@ Usage:
     }
     lines.push('')
   }
+
+  lines.push('---')
+  lines.push('### 自动体检报告（Pre-Gate Audit）')
+  if (audit.warnings.length === 0) {
+    lines.push('- ✅ PASS（0 项警告）')
+  } else {
+    for (const w of audit.warnings) {
+      lines.push(`- ⚠️ WARN：${w}`)
+    }
+  }
+  lines.push('')
 
   const checklist =
     Array.isArray(preset?.reviewChecklist) && preset.reviewChecklist.length > 0
@@ -179,7 +365,7 @@ Usage:
     '',
     '1. **视觉与声音锚点（Phase II）**：生成或复用 `characters[]` 与 `locations[]` 定妆图；如启用 TTS，完成角色参考音色试听。',
     '2. **音频与时长校准（Phase III-A）**：运行 `prepare-audio.mjs` 校准各包时长与 `videoDurationSec`，生成每包音频切片 `packAudioPath`。',
-    '3. **LibTV 生成与质检（Phase III-B）**：通过 `libtv-runner.mjs` 上传锚点、执行首帧/尾帧承接与视频生成，并用 `inspect-clips.py` 出网格图质检。',
+    '3. **首帧审图与 LibTV 生成（Phase III-B）**：先用 `libtv-runner.mjs run-pack --all --keyframes-only` 出首帧审图，确认后再批量生成视频并用 `inspect-clips.py` 出网格图质检。',
     '4. **FFmpeg 最终合成（Phase III-C）**：运行 `assemble-video.mjs` 按画幅与 `audioDriveMode` 混音、烧录字幕（如开启）并应用 `endingEffect`。',
     ''
   )
@@ -196,6 +382,7 @@ Usage:
         packs: packs.length,
         totalShots: allShots.length,
         totalChars,
+        audit,
       },
       null,
       2
