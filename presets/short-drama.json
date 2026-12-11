@@ -1,0 +1,39 @@
+{
+  "genre": "short-drama",
+  "displayName": "竖屏 AI 短剧 / 漫剧",
+  "aspectRatio": "9:16",
+  "fps": 25,
+  "targetDurationSec": 75,
+  "audioDriveMode": "visual-first",
+  "models": {
+    "image": "lib-image-2.6-pro",
+    "video": "magi-2",
+    "tts": "seed-audio-1.5",
+    "music": "mureka-v8"
+  },
+  "visualStyle": "电影感竖屏 9:16 短剧/精品漫剧画风，强戏剧布光与浅景深，人物微表情细腻，画面底部 20% 预留干净字幕与平台按钮安全区，严禁画面中出现任何文字、字幕或水印",
+  "audio": {
+    "padBeforeSec": 0.12,
+    "padAfterSec": 0.2,
+    "bgmVolume": 0.14,
+    "duckBgm": true
+  },
+  "subtitles": {
+    "enabled": true,
+    "mode": "dialogue",
+    "fontName": "Sans",
+    "fontSize": 52,
+    "maxCharsPerLine": 12,
+    "marginV": 160
+  },
+  "endingEffect": {
+    "type": "none"
+  },
+  "reviewChecklist": [
+    "前 3 秒是否直接抛出强冲突/强悬念钩子，结尾是否卡在高能反转或悬念点？",
+    "是否已为全部主要人物（characters[]）和核心场景（locations[]）规划双定妆锚点？",
+    "同场景连续动作包是否合理标注了 continuityFromPrevTail: true 以保持动作与空间连贯？",
+    "是否穿插了无台词微表情/反应空镜与明确 sfxCue，避免纯对白流水账？",
+    "9:16 竖屏字幕是否控制在每行 12 字以内，且留足底部平台按钮安全区？"
+  ]
+}

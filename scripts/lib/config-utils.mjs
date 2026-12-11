@@ -50,6 +50,21 @@ export function resolvePreset(skillDir, genre) {
   return loadJson(presetPath)
 }
 
+export function resolveSeries(skillDir, seriesName) {
+  if (!seriesName) return null
+  const seriesDir = resolve(skillDir, 'series', seriesName)
+  const biblePath = resolve(seriesDir, 'series-bible.json')
+  if (!existsSync(biblePath)) {
+    throw new Error(`Series "${seriesName}" not found: expected ${biblePath}`)
+  }
+  return {
+    name: seriesName,
+    dir: seriesDir,
+    biblePath,
+    bible: loadJson(biblePath),
+  }
+}
+
 const CATEGORY_MAP = {
   image: 'imageModels',
   video: 'videoModels',

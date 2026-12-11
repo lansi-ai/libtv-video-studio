@@ -21,7 +21,7 @@
 
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import {
   loadJson,
@@ -303,21 +303,30 @@ Usage:
           '-s', `resolution=${imgCaps.defaultResolution || '2K'}`,
           '-s', `quality=${imgCaps.defaultQuality || 'high'}`,
           '-s', `count=${imgCaps.defaultCount || 1}`,
-          '-s', `prompt=${kfPrompt}`,
+          '--prompt', kfPrompt,
         ]
         appendExtraParams(imgArgs, models.image.extraParams)
         for (const ref of imgLeftRefs) imgArgs.push('--left', ref)
         imgArgs.push('--run')
         execOrPlan('libtv', imgArgs, { step: 'generate-keyframe', packId: pack.id })
 
-        const dlDir = resolve(projectDir, 'keyframes')
-        if (!opts.dryRun) mkdirSync(dlDir, { recursive: true })
-        execOrPlan('libtv', ['download', '-n', kfNode, '--watermark', opts.watermark, '-o', dlDir], {
+        const dlTmpDir = resolve(projectDir, 'keyframes', '_dl')
+        if (!opts.dryRun) mkdirSync(dlTmpDir, { recursive: true })
+        const dlOut = execOrPlan('libtv', ['download', '-n', kfNode, '--watermark', opts.watermark, '-o', dlTmpDir], {
           step: 'download-keyframe',
           packId: pack.id,
+          targetFile: kfAbs,
         })
         if (!opts.dryRun) {
-          state.keyframes[pack.id] = { mode: imgMode, node: kfNode }
+          const downloaded = dlOut.split(/\r?\n/).map(s => s.trim()).filter(Boolean).pop()
+          if (!downloaded || !existsSync(downloaded)) {
+            throw new Error(`Keyframe download did not produce a file for ${kfNode}: ${dlOut}`)
+          }
+          mkdirSync(dirname(kfAbs), { recursive: true })
+          copyFileSync(downloaded, kfAbs)
+          try { unlinkSync(downloaded) } catch {}
+          try { rmSync(dlTmpDir, { recursive: true, force: true }) } catch {}
+          state.keyframes[pack.id] = { mode: imgMode, node: kfNode, file: kfAbs }
           saveState(statePath, state)
         }
       }
@@ -362,21 +371,30 @@ Usage:
         '-s', `ratio=${ratio}`,
         '-s', `resolution=${vidCaps.defaultResolution || '1080p'}`,
         '-s', `duration=${duration}`,
-        '-s', `prompt=${vidPrompt}`,
+        '--prompt', vidPrompt,
       ]
       appendExtraParams(vidArgs, models.video.extraParams)
       for (const ref of vidLeftRefs) vidArgs.push('--left', ref)
       vidArgs.push('--run')
       execOrPlan('libtv', vidArgs, { step: 'generate-video', packId: pack.id, duration })
 
-      const clipDir = dirname(clipAbs)
-      if (!opts.dryRun) mkdirSync(clipDir, { recursive: true })
-      execOrPlan('libtv', ['download', '-n', vidNode, '--watermark', opts.watermark, '-o', clipDir], {
+      const clipDlTmp = resolve(dirname(clipAbs), '_dl')
+      if (!opts.dryRun) mkdirSync(clipDlTmp, { recursive: true })
+      const vidDlOut = execOrPlan('libtv', ['download', '-n', vidNode, '--watermark', opts.watermark, '-o', clipDlTmp], {
         step: 'download-video',
         packId: pack.id,
+        targetFile: clipAbs,
       })
       if (!opts.dryRun) {
-        state.videos[pack.id] = { node: vidNode, duration, model: models.video.key }
+        const downloaded = vidDlOut.split(/\r?\n/).map(s => s.trim()).filter(Boolean).pop()
+        if (!downloaded || !existsSync(downloaded)) {
+          throw new Error(`Video download did not produce a file for ${vidNode}: ${vidDlOut}`)
+        }
+        mkdirSync(dirname(clipAbs), { recursive: true })
+        copyFileSync(downloaded, clipAbs)
+        try { unlinkSync(downloaded) } catch {}
+        try { rmSync(clipDlTmp, { recursive: true, force: true }) } catch {}
+        state.videos[pack.id] = { node: vidNode, duration, model: models.video.key, file: clipAbs }
         saveState(statePath, state)
       }
     }

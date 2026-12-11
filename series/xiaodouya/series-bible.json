@@ -1,0 +1,59 @@
+{
+  "seriesSlug": "xiaodouya",
+  "seriesName": "小豆芽十万个为什么（3–6岁启蒙系列）",
+  "genre": "kids-science",
+  "aspectRatio": "16:9",
+  "audioDriveMode": "dialogue-first",
+  "visualStyle": "温暖明亮的皮克斯风格 3D 绘本动画，柔和清晨自然光，圆润可爱比例，低饱和护眼高质感材质（柔焦浅景深、细腻毛绒织物与云朵绒感），画面底部 15% 保留干净空间给字幕，严禁画面中出现任何文字、字母、数字或水印",
+  "ipRituals": {
+    "introRollCall": [
+      { "speaker": "host", "line": "我是爱问为什么的小豆芽！" },
+      { "speaker": "guide", "line": "我是会变魔法的云朵博士！" }
+    ],
+    "closingSignOff": "跟着小豆芽和云朵博士，每天懂一个小秘密，我们下期见，拜拜！",
+    "winkBeatPrompt": "最后2.5秒居中近景特写小豆芽面向镜头，做一个超级可爱调皮的眨眼鬼脸微笑，背景干净温暖"
+  },
+  "endingEffect": {
+    "type": "iris-out",
+    "durationSec": 2.4,
+    "cx": 0.5,
+    "cy": 0.45,
+    "sfxPath": "./sfx-ding.wav",
+    "sfxOffsetFromTailSec": 1.05
+  },
+  "characters": [
+    {
+      "id": "host",
+      "name": "小豆芽",
+      "role": "5岁好奇小探索家（提问与体验担当）",
+      "libtvNodeName": "主角定妆-小豆芽",
+      "assetPath": "./host-xiaodouya.png",
+      "voice": {
+        "model": "seed-audio-1.5",
+        "modeType": "audio2audio",
+        "voiceRefPath": "./voice-xiaodouya.wav",
+        "voiceLibtvNodeName": "音色定妆-小豆芽",
+        "expression": "丰富",
+        "promptPrefix": "用参考音频中小女孩的清脆活泼童声说："
+      },
+      "description": "5岁圆脸可爱的中国小女孩，扎两个俏皮小丸子头配小红发绳，穿鹅黄色灯芯绒连帽背带裙、白色棉质短袖T恤和白色小帆布鞋，大眼睛明亮充满好奇与笑意"
+    },
+    {
+      "id": "guide",
+      "name": "云朵博士",
+      "role": "温柔科普小精灵（解惑与实验担当）",
+      "libtvNodeName": "伙伴定妆-云朵博士",
+      "assetPath": "./guide-yunduo.png",
+      "voice": {
+        "model": "seed-audio-1.5",
+        "modeType": "audio2audio",
+        "voiceRefPath": "./voice-yunduo.wav",
+        "voiceLibtvNodeName": "音色定妆-云朵博士",
+        "expression": "自然",
+        "promptPrefix": "用参考音频中温柔亲切的童话姐姐声音轻柔地说："
+      },
+      "description": "圆滚滚软绵绵像棉花糖一样漂浮的白色小云朵精灵，戴一副天蓝色圆框小眼镜，有大大的温柔笑眼、粉嫩脸颊和两只小小胖胖的云朵手臂"
+    }
+  ],
+  "locations": []
+}

@@ -403,8 +403,10 @@ ${assEvents.join('\n')}
   let mixBaseLbl = '[a_base]'
   if (driveMode === 'music-first') {
     const masterVol = Number(sb.audio?.masterVolume ?? 1.0)
+    const firstShot = resolvedPacks[0]?.shots?.[0]?.shot
+    const musicOrigin = Number.isFinite(firstShot?.musicStartSec) ? Math.max(0, firstShot.musicStartSec) : 0
     filters.push(
-      `[${masterMusicIdx}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${totalDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${masterVol.toFixed(2)}[a_master]`
+      `[${masterMusicIdx}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${musicOrigin.toFixed(3)}:duration=${totalDur.toFixed(3)},asetpts=PTS-STARTPTS,volume=${masterVol.toFixed(2)}[a_master]`
     )
     if (hasAnyOrigAudio) {
       const origCat = origAudioLabels.length === 1

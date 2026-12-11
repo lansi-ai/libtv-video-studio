@@ -9,9 +9,9 @@
  *     [--out <dir>] [--force]
  */
 
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { getCanvasDimensions, resolvePreset, SKILL_DIR } from './lib/config-utils.mjs'
+import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
+import { getCanvasDimensions, resolvePreset, resolveSeries, SKILL_DIR } from './lib/config-utils.mjs'
 
 const VALID_RATIOS = ['16:9', '9:16', '1:1']
 const VALID_DRIVE_MODES = ['dialogue-first', 'music-first', 'visual-first']
@@ -21,6 +21,7 @@ function parseArgs(argv) {
     slug: null,
     title: null,
     genre: 'generic',
+    series: null,
     ratio: null,
     duration: null,
     driveMode: null,
@@ -37,6 +38,7 @@ function parseArgs(argv) {
     if (a === '--help' || a === '-h') opts.help = true
     else if (a === '--title' || a === '-t') opts.title = next()
     else if (a === '--genre' || a === '-g') opts.genre = next()
+    else if (a === '--series') opts.series = next()
     else if (a === '--ratio' || a === '-r') opts.ratio = next()
     else if (a === '--duration' || a === '-d') opts.duration = Number(next())
     else if (a === '--drive-mode' || a === '-m') opts.driveMode = next()
@@ -190,11 +192,13 @@ Usage:
   }
 
   const preset = resolvePreset(SKILL_DIR, opts.genre)
-  const aspectRatio = opts.ratio || preset?.aspectRatio || '16:9'
-  const audioDriveMode = opts.driveMode || preset?.audioDriveMode || 'dialogue-first'
+  const seriesObj = opts.series ? resolveSeries(SKILL_DIR, opts.series) : null
+  const seriesBible = seriesObj?.bible || null
+  const aspectRatio = opts.ratio || seriesBible?.aspectRatio || preset?.aspectRatio || '16:9'
+  const audioDriveMode = opts.driveMode || seriesBible?.audioDriveMode || preset?.audioDriveMode || 'dialogue-first'
   const targetDurationSec = Number.isFinite(opts.duration) && opts.duration > 0
     ? opts.duration
-    : (preset?.targetDurationSec || 90)
+    : (seriesBible?.targetDurationSec || preset?.targetDurationSec || 90)
 
   if (!VALID_RATIOS.includes(aspectRatio)) {
     throw new Error(`Invalid --ratio "${aspectRatio}". Allowed: ${VALID_RATIOS.join(', ')}`)
@@ -226,9 +230,45 @@ Usage:
     marginV: preset?.subtitles?.marginV || dims.defaultMarginV,
   }
 
-  const endingEffect = preset?.endingEffect
-    ? { ...preset.endingEffect }
-    : { type: 'none' }
+  const copySeriesAsset = (relAssetPath, targetSubdir) => {
+    if (!seriesObj || !relAssetPath) return relAssetPath || null
+    const srcAbs = resolve(seriesObj.dir, relAssetPath)
+    if (!existsSync(srcAbs)) {
+      throw new Error(`Series asset not found for "${opts.series}": ${srcAbs}`)
+    }
+    const fileName = basename(srcAbs)
+    const dstAbs = resolve(projectDir, targetSubdir, fileName)
+    copyFileSync(srcAbs, dstAbs)
+    return `./${targetSubdir}/${fileName}`
+  }
+
+  const characters = (seriesBible?.characters || []).map(ch => {
+    const cloned = { ...ch }
+    if (cloned.assetPath) cloned.assetPath = copySeriesAsset(cloned.assetPath, 'characters')
+    if (cloned.voice) {
+      cloned.voice = { ...cloned.voice }
+      if (cloned.voice.voiceRefPath) {
+        cloned.voice.voiceRefPath = copySeriesAsset(cloned.voice.voiceRefPath, 'vo')
+      }
+    }
+    return cloned
+  })
+
+  const locations = (seriesBible?.locations || []).map(loc => {
+    const cloned = { ...loc }
+    if (cloned.assetPath) cloned.assetPath = copySeriesAsset(cloned.assetPath, 'locations')
+    return cloned
+  })
+
+  const endingEffect = seriesBible?.endingEffect
+    ? { ...seriesBible.endingEffect }
+    : preset?.endingEffect
+      ? { ...preset.endingEffect }
+      : { type: 'none' }
+
+  if (seriesObj && endingEffect.sfxPath) {
+    endingEffect.sfxPath = copySeriesAsset(endingEffect.sfxPath, 'audio')
+  }
 
   const audio = audioDriveMode === 'music-first'
     ? {
@@ -245,30 +285,44 @@ Usage:
         voices: {},
       }
 
+  const starterPacks = buildStarterPack(audioDriveMode, targetDurationSec)
+  if (characters.length > 0 && starterPacks[0]) {
+    starterPacks[0].useCharacters = characters.map(c => c.id)
+    if (starterPacks[0].shots?.[0] && starterPacks[0].shots[0].speaker !== null) {
+      starterPacks[0].shots[0].speaker = characters[0].id
+    }
+  }
+  if (locations.length > 0 && starterPacks[0]) {
+    starterPacks[0].useLocations = [locations[0].id]
+  }
+
   const storyboard = {
     projectSlug: opts.slug,
     title: opts.title,
     genre: opts.genre,
+    ...(opts.series ? { series: opts.series } : {}),
     aspectRatio,
     fps: preset?.fps || 25,
     targetDurationSec,
     audioDriveMode,
-    models: preset?.models ? { ...preset.models } : {},
+    models: { ...(preset?.models || {}), ...(seriesBible?.models || {}) },
     visualStyle:
+      seriesBible?.visualStyle ||
       preset?.visualStyle ||
       'Cinematic high-consistency visual style, clean framing with subtitle safe zone, strictly zero unintended on-screen text or watermarks.',
-    characters: [],
-    locations: [],
+    ...(seriesBible?.ipRituals ? { ipRituals: seriesBible.ipRituals } : {}),
+    characters,
+    locations,
     audio,
     subtitles,
     endingEffect,
-    packs: buildStarterPack(audioDriveMode, targetDurationSec),
+    packs: starterPacks,
   }
 
   const briefMd = `# Creative Brief: ${opts.title}
 
 - **Project Slug**: \`${opts.slug}\`
-- **Genre**: \`${opts.genre}\`${preset ? ' (loaded preset)' : ' (generic defaults)'}
+- **Genre**: \`${opts.genre}\`${preset ? ' (loaded preset)' : ' (generic defaults)'}${opts.series ? `\n- **Series IP**: \`${opts.series}\` (${seriesBible?.seriesName || opts.series})` : ''}
 - **Aspect Ratio**: \`${aspectRatio}\` (${dims.width}x${dims.height})
 - **Target Duration**: ${targetDurationSec}s
 - **Audio Drive Mode**: \`${audioDriveMode}\`
@@ -287,10 +341,14 @@ Usage:
       {
         created: projectDir,
         presetLoaded: Boolean(preset),
+        seriesLoaded: opts.series || null,
         genre: opts.genre,
         aspectRatio,
         audioDriveMode,
         targetDurationSec,
+        charactersInherited: characters.map(c => c.id),
+        locationsInherited: locations.map(l => l.id),
+        endingEffect: endingEffect.type,
         directories: subdirs,
         files: ['brief.md', 'storyboard.json'],
       },

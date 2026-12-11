@@ -108,7 +108,11 @@ def make_contact_sheet(video_path: str, out_png: str, step_sec: float = 1.5, max
         sheet[y0 : y0 + tile_h, x0 : x0 + tile_w] = tile
 
     os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
-    cv2.imwrite(out_png, sheet)
+    ok, encoded = cv2.imencode(".png", sheet)
+    if not ok:
+        raise RuntimeError(f"Failed to encode contact sheet PNG for {video_path}")
+    with open(out_png, "wb") as fp:
+        fp.write(encoded.tobytes())
     return {
         "clip": os.path.abspath(video_path),
         "durationSec": round(duration, 2),

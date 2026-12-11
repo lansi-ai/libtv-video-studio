@@ -1,0 +1,40 @@
+{
+  "genre": "kids-science",
+  "displayName": "3–6岁儿童寓教于乐科普",
+  "aspectRatio": "16:9",
+  "fps": 25,
+  "targetDurationSec": 90,
+  "audioDriveMode": "dialogue-first",
+  "models": {
+    "image": "lib-image-2.6-pro",
+    "video": "magi-2",
+    "tts": "seed-audio-1.5",
+    "music": "mureka-v8"
+  },
+  "visualStyle": "温暖明亮的皮克斯风格 3D 绘本动画，柔和自然光，圆润可爱比例，低饱和护眼高质感材质，画面底部 15% 保留干净空间给字幕，严禁画面中出现任何文字、字母、数字或水印",
+  "audio": {
+    "padBeforeSec": 0.15,
+    "padAfterSec": 0.25,
+    "bgmVolume": 0.16,
+    "duckBgm": true
+  },
+  "subtitles": {
+    "enabled": true,
+    "mode": "dialogue",
+    "fontName": "YouYuan",
+    "fontSize": 62,
+    "maxCharsPerLine": 14,
+    "marginV": 58
+  },
+  "endingEffect": {
+    "type": "fade-out",
+    "durationSec": 1.2
+  },
+  "reviewChecklist": [
+    "科学事实核查（fact-check.md）是否全部 VERIFIED，童趣类比是否零误导？",
+    "开头 8 秒有没有搞笑小事故/翻车画面，避免一上来就讲课？",
+    "解说角色是否单次不超过 2 句，且把抽象原理变成了可爱的拟人小精灵闯关？",
+    "中段是否包含 1 次屏幕互动游戏（喊口令/吹口气）和丰富的拟声词？",
+    "字幕是否每行不超过 14 字、画面底部留白干净且无 AI 乱码文字？"
+  ]
+}

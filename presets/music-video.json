@@ -1,0 +1,38 @@
+{
+  "genre": "music-video",
+  "displayName": "音乐 MV / 歌词视觉短片",
+  "aspectRatio": "16:9",
+  "fps": 25,
+  "targetDurationSec": 60,
+  "audioDriveMode": "music-first",
+  "models": {
+    "image": "lib-image-2.6-pro",
+    "video": "magi-2",
+    "tts": "seed-audio-1.5",
+    "music": "mureka-v8"
+  },
+  "visualStyle": "电影级音乐录影带视觉质感，高级光影与色彩分级，强氛围镜头语言，画面底部保留简洁歌词安全区，严禁画面中出现任何乱码文字或水印",
+  "audio": {
+    "masterMusicPath": "./audio/master.mp3",
+    "masterVolume": 1.0,
+    "bpm": null
+  },
+  "subtitles": {
+    "enabled": true,
+    "mode": "lyrics",
+    "fontName": "Sans",
+    "fontSize": 52,
+    "maxCharsPerLine": 18,
+    "marginV": 64
+  },
+  "endingEffect": {
+    "type": "fade-out",
+    "durationSec": 1.5
+  },
+  "reviewChecklist": [
+    "主曲音频（masterMusicPath）是否已确定且各镜 musicStartSec–musicEndSec 严格对齐乐段与鼓点？",
+    "是否合理交替安排了「歌手对口型演唱镜」与「无台词氛围/叙事空镜」，避免全程单调站桩？",
+    "高潮副歌（Chorus）的运镜能量与光影张力是否明显强于主歌（Verse）？",
+    "歌词字幕（mode: lyrics）时间轴是否与人声进出精准同步，且不遮挡主体？"
+  ]
+}
