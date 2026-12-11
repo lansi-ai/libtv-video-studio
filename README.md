@@ -1,5 +1,7 @@
 # libtv-video-studio — LibTV 多题材 AI 视频生产工作台
 
+> 当前版本：**`v1.0.0`** · 更新日志见 [CHANGELOG.md](./CHANGELOG.md)
+
 **一句话定位**：基于 **LibTV CLI + FFmpeg** 的多题材通用 AI 视频生产 Agent 技能——你只需用大白话告诉 AI 想拍什么，它就会按专业制片流程帮你完成策划、分镜、配音/配乐、画面生成、网格质检，直到输出带字幕的 1080P 成片 `final.mp4`。
 
 **核心亮点（三层解耦架构）**：

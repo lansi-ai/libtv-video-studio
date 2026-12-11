@@ -1,5 +1,6 @@
 ---
 name: libtv-video-studio
+version: 1.0.0
 description: >-
   Universal LibTV-powered video production studio supporting multiple genres
   (kids-science, music-video, short-drama, and user co-created genres). Separates

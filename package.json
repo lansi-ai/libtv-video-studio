@@ -1,0 +1,7 @@
+{
+  "name": "libtv-video-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal LibTV-powered multi-genre AI video production Agent Skill (Base Engine + Genre Workflows/Presets + External Series IP Packs)."
+}
