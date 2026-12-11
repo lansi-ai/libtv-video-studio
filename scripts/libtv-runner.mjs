@@ -270,6 +270,18 @@ Usage:
       const kfAbs = resolve(projectDir, 'keyframes', `${pack.id}.png`)
       const clipAbs = resolve(projectDir, pack.clipPath || `./clips/${pack.id}.mp4`)
 
+      // Local footage packs are never generated or overwritten by LibTV
+      if (pack.source === 'local') {
+        if (!existsSync(clipAbs)) {
+          warnings.push(
+            `Skipping local pack "${pack.id}" (source="local"): clip not found yet — please place your local video at ${clipAbs}.`
+          )
+        } else {
+          warnings.push(`Skipping local pack "${pack.id}" (source="local"): using existing local clip at ${clipAbs}.`)
+        }
+        continue
+      }
+
       const charRefs = (pack.useCharacters || []).map(id => charNodeMap.get(id)).filter(Boolean)
       const locRefs = (pack.useLocations || []).map(id => locNodeMap.get(id)).filter(Boolean)
       const imgLeftRefs = [...new Set([...charRefs, ...locRefs])]

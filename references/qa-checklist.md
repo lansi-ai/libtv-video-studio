@@ -7,8 +7,10 @@
 2. **Visual Continuity & Cleanliness (`inspect-clips.py` Contact Sheets)**:
    - Recurring `characters[]` and `locations[]` stay consistent across packs.
    - Zero unintended garbled AI text, watermarks, deformed hands/objects, black-frame flashes, or jarring lighting jumps.
-3. **Audio Quality & Mix Safety**:
-   - Audition extracted QA audio via `read_file`: clean voice timbre (zero gender/age drift), zero clipping/distortion (`alimiter`), zero cut-off sentence endings.
+3. **Audio Quality, TTS Hygiene & Mix Safety**:
+   - **Full Voiceover Audition**: Listen completely to every generated voiceover clip (`read_file`) to catch leaked prompt instructions, English acronym/brand mispronunciations, and Chinese polyphone (多音字) errors.
+   - **Seed Audio 1.5 Hygiene**: Never embed metadata instructions (e.g., `语种：中文、风格：自然`) inside the spoken prompt text — pass them strictly via `-s` params. Use spoken-friendly spacing for English acronyms/hyphens in TTS text (e.g., `M V`, `libtv video studio`) while keeping `subtitleLines` exact (`MV`, `libtv-video-studio`).
+   - Clean voice timbre (zero gender/age drift), zero clipping/distortion (`alimiter`), zero cut-off sentence endings.
 4. **Subtitle & Safe-Zone Verification** (when `subtitles.enabled === true`):
    - Inspect extracted QA frames via `read_file`: crisp high-contrast subtitles inside the bottom safe zone, zero overlap with main faces, `final.srt` exported alongside `final.mp4`.
 5. **Ending Effect Verification**:

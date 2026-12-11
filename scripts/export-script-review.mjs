@@ -109,46 +109,66 @@ function auditStoryboard(sb, resolvedModels) {
   const styleHasAntiText = antiTextRe.test(sb.visualStyle || '')
 
   let anyAntiTextFound = styleHasAntiText
+  let hasAnyAiPack = false
   const musicIntervals = []
 
   for (const pack of packs) {
     const pShots = pack.shots || []
     const estPackSec = estimatePackSec(pack, driveMode, language, padBefore, padAfter)
+    const isLocalPack = pack.source === 'local'
+    if (!isLocalPack) hasAnyAiPack = true
 
-    // 2) Video model capability pre-check
-    if (vidCaps.durationMode === 'continuous') {
-      const maxSec = Number(vidCaps.maxSec ?? 30)
-      if (estPackSec > maxSec) {
+    // Transition sanity check (applies to both local and AI packs)
+    const tr = pack.transitionToNext
+    if (tr && tr.type && tr.type !== 'none') {
+      const trDur = Number(tr.durationSec ?? 0)
+      if (!Number.isFinite(trDur) || trDur <= 0) {
+        warnings.push(`[转场时长无效] ${pack.id}.transitionToNext (${tr.type}) 缺少正数 durationSec。`)
+      } else if (trDur > 1.5) {
+        warnings.push(`[转场过长] ${pack.id}.transitionToNext.durationSec (${trDur}s) 超过建议上限 1.5s，容易拖慢节奏。`)
+      } else if (estPackSec > 0 && trDur > estPackSec / 2) {
         warnings.push(
-          `[模型时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过连续模型 "${vidModel.key}" 的 maxSec (${maxSec}s)，请拆分为更小的分镜包。`
-        )
-      }
-    } else if (vidCaps.durationMode === 'discrete') {
-      if (vidCaps.supportsMultiShotPack === false && pShots.length > 1) {
-        warnings.push(
-          `[模型不支持多镜打包] ${pack.id} 包含 ${pShots.length} 镜，但离散模型 "${vidModel.key}" 的 supportsMultiShotPack=false，请拆为单镜包。`
-        )
-      }
-      const supported = [...(vidCaps.supportedDurations || [])].sort((a, b) => a - b)
-      const maxDiscrete = supported.length > 0 ? supported[supported.length - 1] : null
-      if (maxDiscrete != null && estPackSec > maxDiscrete) {
-        warnings.push(
-          `[离散时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过模型 "${vidModel.key}" 最大档位 (${maxDiscrete}s)，请精简或拆包。`
+          `[转场超半包] ${pack.id}.transitionToNext.durationSec (${trDur}s) 超过该包预估时长 (${estPackSec}s) 的一半。`
         )
       }
     }
 
-    // 3) Anti-text & anti-accidental-lip-sync check
-    const combinedPrompt = `${pack.imagePrompt || ''} ${pack.videoPrompt || ''}`
-    if (antiTextRe.test(combinedPrompt)) anyAntiTextFound = true
+    if (!isLocalPack) {
+      // 2) Video model capability pre-check (AI packs only)
+      if (vidCaps.durationMode === 'continuous') {
+        const maxSec = Number(vidCaps.maxSec ?? 30)
+        if (estPackSec > maxSec) {
+          warnings.push(
+            `[模型时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过连续模型 "${vidModel.key}" 的 maxSec (${maxSec}s)，请拆分为更小的分镜包。`
+          )
+        }
+      } else if (vidCaps.durationMode === 'discrete') {
+        if (vidCaps.supportsMultiShotPack === false && pShots.length > 1) {
+          warnings.push(
+            `[模型不支持多镜打包] ${pack.id} 包含 ${pShots.length} 镜，但离散模型 "${vidModel.key}" 的 supportsMultiShotPack=false，请拆为单镜包。`
+          )
+        }
+        const supported = [...(vidCaps.supportedDurations || [])].sort((a, b) => a - b)
+        const maxDiscrete = supported.length > 0 ? supported[supported.length - 1] : null
+        if (maxDiscrete != null && estPackSec > maxDiscrete) {
+          warnings.push(
+            `[离散时长超限] ${pack.id} 预估时长 ~${estPackSec}s 超过模型 "${vidModel.key}" 最大档位 (${maxDiscrete}s)，请精简或拆包。`
+          )
+        }
+      }
 
-    const hasSpokenLine = pShots.some(s => Boolean((s.narration || '').trim()))
-    const isVoiceoverOnlyPack = charIds.size === 0 || !Array.isArray(pack.useCharacters) || pack.useCharacters.length === 0
-    if (hasSpokenLine && isVoiceoverOnlyPack && vidCaps.supportsAudioRef === true) {
-      if (!noLipSyncRe.test(pack.videoPrompt || '')) {
-        warnings.push(
-          `[防误对口型] ${pack.id} 为纯旁白包（无出镜角色锚点）且视频模型 "${vidModel.key}" 支持音频参考（supportsAudioRef=true），但 videoPrompt 未注明「不对口型 / no lip-sync」，可能导致画面人物误张嘴。`
-        )
+      // 3) Anti-text & anti-accidental-lip-sync check (AI packs only; local UI footage intentionally shows crisp text)
+      const combinedPrompt = `${pack.imagePrompt || ''} ${pack.videoPrompt || ''}`
+      if (antiTextRe.test(combinedPrompt)) anyAntiTextFound = true
+
+      const hasSpokenLine = pShots.some(s => Boolean((s.narration || '').trim()))
+      const isVoiceoverOnlyPack = charIds.size === 0 || !Array.isArray(pack.useCharacters) || pack.useCharacters.length === 0
+      if (hasSpokenLine && isVoiceoverOnlyPack && vidCaps.supportsAudioRef === true) {
+        if (!noLipSyncRe.test(pack.videoPrompt || '')) {
+          warnings.push(
+            `[防误对口型] ${pack.id} 为纯旁白包（无出镜角色锚点）且视频模型 "${vidModel.key}" 支持音频参考（supportsAudioRef=true），但 videoPrompt 未注明「不对口型 / no lip-sync」，可能导致画面人物误张嘴。`
+          )
+        }
       }
     }
 
@@ -180,8 +200,8 @@ function auditStoryboard(sb, resolvedModels) {
     }
   }
 
-  if (!anyAntiTextFound) {
-    warnings.push('[防乱码缺失] visualStyle 与各包 prompt 中均未声明防文字/防乱码约束（如「严禁画面中出现任何文字、字母或水印」）。')
+  if (hasAnyAiPack && !anyAntiTextFound) {
+    warnings.push('[防乱码缺失] visualStyle 与各 AI 包 prompt 中均未声明防文字/防乱码约束（如「严禁画面中出现任何文字、字母或水印」）。')
   }
 
   if (driveMode === 'music-first' && musicIntervals.length > 1) {
@@ -282,8 +302,13 @@ Usage:
       const est = estimatePackSec(pack, driveMode, language, padBefore, padAfter)
       if (est > 0) pDurLabel = ` · 预估 ~${est}s`
     }
+    const sourceTag = pack.source === 'local' ? ' · 本地素材' : ''
+    const tr = pack.transitionToNext
+    const trTag = tr && tr.type && tr.type !== 'none' && Number(tr.durationSec) > 0
+      ? ` · 转场 ${tr.type} ${tr.durationSec}s`
+      : ''
     const continuityTag = pack.continuityFromPrevTail ? ' · 承接上包尾帧' : ''
-    lines.push(`## ${pack.id} · ${pack.title || 'Untitled Pack'}（${pShots.length} 镜${pDurLabel}${continuityTag}）`)
+    lines.push(`## ${pack.id} · ${pack.title || 'Untitled Pack'}（${pShots.length} 镜${pDurLabel}${sourceTag}${trTag}${continuityTag}）`)
     lines.push('')
     lines.push('| 镜号 | 幕次 | 角色 | 台词 / 歌词 | 时长 / 字数 | 语气 / SFX | 画面简述 |')
     lines.push('|---:|---|---|---|---|---|---|')

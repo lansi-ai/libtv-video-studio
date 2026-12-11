@@ -59,6 +59,8 @@ Supports both **VO + BGM ducking** (`dialogue-first` / `visual-first`) and **Mas
 | Field | Type | Description |
 |---|---|---|
 | `id` | `string` | Unique pack ID (`pack-01`, `pack-02`, ...). |
+| `source` | `"ai" \| "local"` | Optional (default `"ai"`). Use `"local"` for screen recordings, Playwright/HTML-rendered UI typing/progress animations, or user-supplied footage; `libtv-runner.mjs` skips AI generation for `"local"` packs and never overwrites `clipPath`. |
+| `transitionToNext` | `object` | Optional `{ "type": "none" \| "fadewhite" \| "zoomin" \| "smoothleft" \| "dissolve" \| "wipeleft", "durationSec": 0.4 }` controlling the `xfade` transition into the next pack (zero audio/subtitle drift). |
 | `title` | `string` | Short section/beat label. |
 | `acts` | `string[]` | Optional narrative/musical tags (e.g., `["verse-1"]`, `["hook"]`, `["scene-2"]`). |
 | `useCharacters` | `string[]` | Character IDs from `characters[]` to attach as `--left` image references. |

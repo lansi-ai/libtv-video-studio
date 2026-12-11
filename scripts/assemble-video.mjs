@@ -253,67 +253,101 @@ ${assEvents.join('\n')}
     writeFileSync(assPath, assContent, 'utf8')
   }
 
+  // Pre-compute pack-to-pack xfade transitions (zero-drift extension)
+  const packTransitions = resolvedPacks.map((pack, idx) => {
+    if (idx >= resolvedPacks.length - 1) return null
+    const tr = pack.pack.transitionToNext
+    if (!tr || !tr.type || tr.type === 'none') return null
+    const rawDur = Number(tr.durationSec)
+    if (!Number.isFinite(rawDur) || rawDur <= 0) return null
+    const nextPack = resolvedPacks[idx + 1]
+    const safeDur = Number(Math.min(rawDur, pack.packDur * 0.49, nextPack.packDur * 0.49).toFixed(3))
+    if (safeDur <= 0) return null
+    return { type: tr.type, durationSec: safeDur }
+  })
+  const hasAnyTransition = packTransitions.some(Boolean)
+
   // Build FFmpeg complex filtergraph
   const inputs = []
   const filters = []
   const vLabels = []
+  const packVideoLabels = []
   const voLabels = []
   const origAudioLabels = []
+  const origAudioFilters = []
   let inputCounter = 0
   let voCounter = 0
   let hasAnyVo = false
   let hasAnyOrigAudio = false
 
   for (const pack of resolvedPacks) {
+    const extraDur = packTransitions[pack.idx] ? packTransitions[pack.idx].durationSec : 0
+    const xfadeNorm = hasAnyTransition ? ',format=yuv420p,settb=AVTB' : ''
     const hasExactShotBounds = pack.shots.every(
       item => Number.isFinite(item.shot.vStartSec) && Number.isFinite(item.shot.vEndSec) && item.shot.vEndSec > item.shot.vStartSec
     )
 
     if (hasExactShotBounds && pack.shots.length > 0) {
+      const innerVLabels = []
       pack.shots.forEach((item, sIdx) => {
+        const isLastShotInPack = sIdx === pack.shots.length - 1
+        const shotExtra = isLastShotInPack ? extraDur : 0
         const vStart = Number(item.shot.vStartSec)
         const vEnd = Number(item.shot.vEndSec)
         const vDur = Math.max(0.2, vEnd - vStart)
         const targetDur = item.slotDur
+        const trimDur = targetDur + shotExtra
         const ptsScale = Math.min(1.5, Math.max(0.7, targetDur / vDur))
-        const padBuf = Math.max(0.2, targetDur - vDur * ptsScale + 0.2)
+        const padBuf = Math.max(0.2, trimDur - vDur * ptsScale + 0.25)
         const vIn = inputCounter++
         inputs.push('-ss', vStart.toFixed(3), '-t', vDur.toFixed(3), '-i', pack.clip)
         const vLbl = `[vs_${pack.idx}_${sIdx}]`
         filters.push(
-          `[${vIn}:v]setpts=(PTS-STARTPTS)*${ptsScale.toFixed(4)},fps=${fps},scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase,crop=${dims.width}:${dims.height},setsar=1,tpad=stop_mode=clone:stop_duration=${padBuf.toFixed(3)},trim=0:${targetDur.toFixed(3)},setpts=PTS-STARTPTS${vLbl}`
+          `[${vIn}:v]setpts=(PTS-STARTPTS)*${ptsScale.toFixed(4)},fps=${fps},scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase,crop=${dims.width}:${dims.height},setsar=1,tpad=stop_mode=clone:stop_duration=${padBuf.toFixed(3)},trim=0:${trimDur.toFixed(3)},setpts=PTS-STARTPTS${xfadeNorm}${vLbl}`
         )
         vLabels.push(vLbl)
+        innerVLabels.push(vLbl)
 
         const oLbl = `[orig_${pack.idx}_${sIdx}]`
         if ((item.shot.keepOriginalAudio || pack.pack.keepOriginalAudio) && pack.clipHasAudio) {
           hasAnyOrigAudio = true
-          filters.push(
+          origAudioFilters.push(
             `[${vIn}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${targetDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`
           )
         } else {
-          filters.push(`anullsrc=r=48000:cl=stereo,atrim=0:${targetDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`)
+          origAudioFilters.push(`anullsrc=r=48000:cl=stereo,atrim=0:${targetDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`)
         }
         origAudioLabels.push(oLbl)
       })
+      if (hasAnyTransition) {
+        if (innerVLabels.length === 1) {
+          packVideoLabels.push(innerVLabels[0])
+        } else {
+          const pLbl = `[pkv_${pack.idx}]`
+          filters.push(`${innerVLabels.join('')}concat=n=${innerVLabels.length}:v=1:a=0,format=yuv420p,settb=AVTB${pLbl}`)
+          packVideoLabels.push(pLbl)
+        }
+      }
     } else {
       const vIn = inputCounter++
       inputs.push('-i', pack.clip)
-      const padBuf = Math.max(0.2, pack.packDur - pack.clipDur + 0.25)
+      const trimDur = pack.packDur + extraDur
+      const padBuf = Math.max(0.2, trimDur - pack.clipDur + 0.25)
       const vLbl = `[vp${pack.idx}]`
       filters.push(
-        `[${vIn}:v]fps=${fps},scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase,crop=${dims.width}:${dims.height},setsar=1,tpad=stop_mode=clone:stop_duration=${padBuf.toFixed(3)},trim=0:${pack.packDur.toFixed(3)},setpts=PTS-STARTPTS${vLbl}`
+        `[${vIn}:v]fps=${fps},scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase,crop=${dims.width}:${dims.height},setsar=1,tpad=stop_mode=clone:stop_duration=${padBuf.toFixed(3)},trim=0:${trimDur.toFixed(3)},setpts=PTS-STARTPTS${xfadeNorm}${vLbl}`
       )
       vLabels.push(vLbl)
+      packVideoLabels.push(vLbl)
 
       const oLbl = `[orig_p${pack.idx}]`
       if (pack.keepOriginalAudio && pack.clipHasAudio) {
         hasAnyOrigAudio = true
-        filters.push(
+        origAudioFilters.push(
           `[${vIn}:a]aresample=48000,aformat=channel_layouts=stereo,apad,atrim=0:${pack.packDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`
         )
       } else {
-        filters.push(`anullsrc=r=48000:cl=stereo,atrim=0:${pack.packDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`)
+        origAudioFilters.push(`anullsrc=r=48000:cl=stereo,atrim=0:${pack.packDur.toFixed(3)},asetpts=PTS-STARTPTS${oLbl}`)
       }
       origAudioLabels.push(oLbl)
     }
@@ -361,12 +395,29 @@ ${assEvents.join('\n')}
     inputs.push('-i', endingSfxAbs)
   }
 
-  // Video concat + subtitles + ending effect
+  // Video concat / xfade + subtitles + ending effect
   const hasEndVideoEffect = endingType === 'fade-out' || (endingType === 'iris-out' && totalDur >= endingDur + 0.5)
   const vAfterSubLbl = hasEndVideoEffect ? '[vpre_end]' : '[vout]'
   const vConcatLbl = enableSubtitles && assEvents.length > 0 ? '[vcat]' : vAfterSubLbl
 
-  if (vLabels.length === 1) {
+  if (hasAnyTransition && packVideoLabels.length > 1) {
+    let curLbl = packVideoLabels[0]
+    let cumDur = resolvedPacks[0].packDur
+    for (let i = 0; i < packVideoLabels.length - 1; i++) {
+      const nextLbl = packVideoLabels[i + 1]
+      const outLbl = i === packVideoLabels.length - 2 ? vConcatLbl : `[xf_${i}]`
+      const tr = packTransitions[i]
+      if (tr) {
+        filters.push(
+          `${curLbl}${nextLbl}xfade=transition=${tr.type}:duration=${tr.durationSec.toFixed(3)}:offset=${cumDur.toFixed(3)},format=yuv420p,settb=AVTB${outLbl}`
+        )
+      } else {
+        filters.push(`${curLbl}${nextLbl}concat=n=2:v=1:a=0,format=yuv420p,settb=AVTB${outLbl}`)
+      }
+      curLbl = outLbl
+      cumDur = Number((cumDur + resolvedPacks[i + 1].packDur).toFixed(3))
+    }
+  } else if (vLabels.length === 1) {
     filters.push(`${vLabels[0]}setpts=PTS-STARTPTS${vConcatLbl}`)
   } else {
     filters.push(`${vLabels.join('')}concat=n=${vLabels.length}:v=1:a=0${vConcatLbl}`)
@@ -397,6 +448,11 @@ ${assEvents.join('\n')}
       `setpts=PTS+${endingStart.toFixed(3)}/TB[iris_mask];` +
       `${vAfterSubLbl}[iris_mask]overlay=0:0:enable='gte(t,${endingStart.toFixed(3)})':eof_action=pass[vout]`
     )
+  }
+
+  // Only attach original-audio filter branches if at least one pack/shot keeps original audio
+  if (hasAnyOrigAudio) {
+    filters.push(...origAudioFilters)
   }
 
   // Audio graph by audioDriveMode
